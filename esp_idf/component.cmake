@@ -7,9 +7,9 @@ idf_component_register(
         "${SANOTTS_ROOT}/mcu/src/snt_nano.c"
         "${SANOTTS_ROOT}/arduino/src/snt_kernels_esp32s3.c"
         "${SANOTTS_ROOT}/arduino/src/snt_matvec_esp32s3.S"
-        "snt_port_esp32s3.c"
-        "sanotts.cpp"
-    INCLUDE_DIRS "include"
+        "${CMAKE_CURRENT_LIST_DIR}/snt_port_esp32s3.c"
+        "${CMAKE_CURRENT_LIST_DIR}/sanotts.cpp"
+    INCLUDE_DIRS "${CMAKE_CURRENT_LIST_DIR}/include"
     PRIV_INCLUDE_DIRS
         "${SANOTTS_ROOT}/mcu/include"
         "${SANOTTS_ROOT}/arduino/src"
