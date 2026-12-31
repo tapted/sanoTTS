@@ -1,0 +1,8 @@
+version: "0.1.0"
+description: "sanoTTS en_us_e12nano ESP-IDF component (Kokoro af_heart 24 kHz + eSpeak NG G2P)"
+url: "https://github.com/tapted/sanoTTS"
+dependencies:
+  idf: ">=5.5.0"
+  espeak_ng:
+    git: https://github.com/tapted/espeak-ng.git
+    version: esp-idf
