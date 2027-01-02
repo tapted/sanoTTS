@@ -1,11 +1,17 @@
 set(SANOTTS_ROOT "${COMPONENT_DIR}")
 set(VOICE_DIR "${SANOTTS_ROOT}/mcu/test/fixtures/en_us_e12nano")
 set(VOICE_META_DIR "${SANOTTS_ROOT}/mcu/models/en_us_e12nano")
-set(ESPHOME_COMP_DIR "${SANOTTS_ROOT}/esphome/components/sanotts")
+
+# Shared C99 synthesis and G2P sources reused directly without duplication.
+# TODO(upstream): Promote windowed snt_nano.c into mcu/src/ and nano_lex_g2p + nano_g2p
+# into mcu/g2p/ so esp_idf/, esphome/, and arduino/ share one canonical directory layout.
+set(SHARED_SYNTH_DIR "${SANOTTS_ROOT}/esphome/components/sanotts")
+set(SHARED_NANO_LEX_DIR "${SANOTTS_ROOT}/esphome/components/sanotts")
+set(SHARED_ESPEAK_G2P_DIR "${SANOTTS_ROOT}/esphome/g2p/idf/espeak_ng")
 
 # Use the windowed NANO_FRAME_CHUNK snt_nano.c (constant 84,208 B arena for any utterance length).
 set(_sanotts_srcs
-    "${ESPHOME_COMP_DIR}/snt_nano.c"
+    "${SHARED_SYNTH_DIR}/snt_nano.c"
     "${SANOTTS_ROOT}/arduino/src/snt_kernels_esp32s3.c"
     "${SANOTTS_ROOT}/arduino/src/snt_matvec_esp32s3.S"
     "${CMAKE_CURRENT_LIST_DIR}/snt_port_esp32s3.c"
@@ -21,12 +27,15 @@ set(_sanotts_priv_inc
 if(CONFIG_SANOTTS_G2P_NANO_LEX)
     list(APPEND _sanotts_srcs
         "${CMAKE_CURRENT_LIST_DIR}/g2p_nano_lex.cpp"
-        "${ESPHOME_COMP_DIR}/nano_lex_g2p.c"
-        "${ESPHOME_COMP_DIR}/nano_lex_tables.c"
+        "${SHARED_NANO_LEX_DIR}/nano_lex_g2p.c"
+        "${SHARED_NANO_LEX_DIR}/nano_lex_tables.c"
     )
-    list(APPEND _sanotts_priv_inc "${ESPHOME_COMP_DIR}")
+    list(APPEND _sanotts_priv_inc "${SHARED_NANO_LEX_DIR}")
 else()
-    list(APPEND _sanotts_srcs "${CMAKE_CURRENT_LIST_DIR}/g2p_espeak.cpp")
+    list(APPEND _sanotts_srcs
+        "${CMAKE_CURRENT_LIST_DIR}/g2p_espeak.cpp"
+        "${SHARED_ESPEAK_G2P_DIR}/nano_g2p.c"
+    )
 endif()
 
 set(_sanotts_ldfragments)
@@ -52,6 +61,15 @@ endif()
 
 if(NOT CONFIG_SANOTTS_G2P_NANO_LEX AND NOT CONFIG_SPIRAM)
     message(FATAL_ERROR "sanotts eSpeak NG G2P backend requires PSRAM (or select CONFIG_SANOTTS_G2P_NANO_LEX)")
+endif()
+
+# Append SHARED_ESPEAK_G2P_DIR AFTER REQUIRES so managed_components/espeak_ng's headers
+# take precedence over the vendored headers in esphome/g2p/idf/espeak_ng/include/.
+if(NOT CONFIG_SANOTTS_G2P_NANO_LEX)
+    target_include_directories(${COMPONENT_LIB} AFTER PRIVATE
+        "${SHARED_ESPEAK_G2P_DIR}/include"
+        "${SHARED_ESPEAK_G2P_DIR}"
+    )
 endif()
 
 set(GENERATED "${CMAKE_CURRENT_BINARY_DIR}/generated")

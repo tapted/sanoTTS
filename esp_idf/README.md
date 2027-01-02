@@ -118,7 +118,7 @@ When `CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y`, `esp_idf/component.cmake` 
 | `snt_nano.c` — `g_scr[2]` | 8,320 B | **8,320 B** | **Pinned in internal SRAM** (PIE SIMD `act` input). |
 | `snt_port_esp32s3.c` | 26 B | **26 B** | Core-1 worker handles (internal SRAM). |
 | `snt_nano.c` — scalar rings/LUTs | 77,224 B | **0 B** (PSRAM) | `melring`, `fre`/`fim`, `zre`/`zim`, `win`, `ring`, `durs`, LUTs. |
-| `nano_lex_g2p.c` *(if selected)* | 18,648 B | **0 B** (PSRAM) | Static G2P workspace. |
+| `nano_g2p.c` / `nano_lex_g2p.c` | ~7–19 KiB | **0 B** (PSRAM) | Shared static G2P workspace (zero `malloc`). |
 | `libespeak_ng.a` *(if selected)* | ~68 KiB | **0 B** (PSRAM) | Offloaded by `espeak_ng`'s own `linker.lf`. |
 
 ### Runtime internal SRAM (two sequential phases — never concurrent)
