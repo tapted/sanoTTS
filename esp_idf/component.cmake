@@ -20,10 +20,13 @@ set(_sanotts_priv_inc
 
 if(CONFIG_SANOTTS_G2P_NANO_LEX)
     list(APPEND _sanotts_srcs
+        "${CMAKE_CURRENT_LIST_DIR}/g2p_nano_lex.cpp"
         "${ESPHOME_COMP_DIR}/nano_lex_g2p.c"
         "${ESPHOME_COMP_DIR}/nano_lex_tables.c"
     )
     list(APPEND _sanotts_priv_inc "${ESPHOME_COMP_DIR}")
+else()
+    list(APPEND _sanotts_srcs "${CMAKE_CURRENT_LIST_DIR}/g2p_espeak.cpp")
 endif()
 
 set(_sanotts_ldfragments)
