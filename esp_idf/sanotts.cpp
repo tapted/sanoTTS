@@ -7,17 +7,22 @@
 #include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_private/esp_clk.h>
-#include <esp_spiffs.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
+#include <sdkconfig.h>
 #include <string>
 #include <vector>
 
 extern "C" {
+#if CONFIG_SANOTTS_G2P_NANO_LEX
+#include "nano_lex_g2p.h"
+#else
+#include <esp_spiffs.h>
 #include "espeak-ng/espeak_ng.h"
 #include "espeak-ng/speak_lib.h"
+#endif
 #include "nano_q8_meta.h"
 #include "snt_nano.h"
 
@@ -30,19 +35,44 @@ namespace {
 
 constexpr char TAG[] = "sanotts";
 
-// eSpeak MakePhonemeList uses ~47 KiB of stack; run G2P in a short-lived static task whose
-// internal-SRAM stack is freed synchronously before allocating the internal-SRAM synthesis arena.
-constexpr size_t kG2pStackBytes = 56 * 1024;
-constexpr size_t kG2pFallbackStackBytes = 48 * 1024;
+// With windowed NANO_FRAME_CHUNK=128 synthesis, arena peak is a constant 84,208 B for any
+// utterance length; 96 KiB gives full PIE SIMD weight staging with headroom.
 constexpr uint32_t kSynthStackBytes = 8 * 1024;
-constexpr size_t kPreferredArenaBytes = 160 * 1024;
+constexpr size_t kPreferredArenaBytes = 96 * 1024;
 constexpr size_t kMinInternalArenaBytes = 48 * 1024;
-constexpr size_t kFallbackPsramArenaBytes = 256 * 1024;
+constexpr size_t kFallbackPsramArenaBytes = 128 * 1024;
 constexpr size_t kInternalReserveBytes = 24 * 1024;
 constexpr int kSntErrOom = -2;
 
 extern const uint8_t kFrontBlob[] asm("_binary_front_q8_bin_start");
 extern const uint8_t kModelBlob[] asm("_binary_model_q8_bin_start");
+
+#if CONFIG_SANOTTS_G2P_NANO_LEX
+
+esp_err_t run_g2p(const char* text, std::vector<int32_t>& ids, UBaseType_t& out_hwm) {
+  ids.resize(NANO_LEX_MAX_TOKENS);
+  int n = nano_lex_g2p_text_to_ids(text, ids.data(), NANO_LEX_MAX_TOKENS);
+  out_hwm = uxTaskGetStackHighWaterMark(nullptr);
+  if (n == NANO_LEX_E_CAP) {
+    ESP_LOGW(TAG, "nano_lex_g2p truncated utterance to %d tokens", NANO_LEX_MAX_TOKENS);
+    return ESP_OK;
+  }
+  if (n <= 2) {
+    ESP_LOGW(TAG, "nano_lex_g2p failed (%d: %s) for \"%s\"", n, nano_lex_g2p_strerror(n),
+             text ? text : "");
+    ids.clear();
+    return ESP_ERR_INVALID_ARG;
+  }
+  ids.resize(static_cast<size_t>(n));
+  return ESP_OK;
+}
+
+#else  // CONFIG_SANOTTS_G2P_ESPEAK
+
+// eSpeak MakePhonemeList uses ~47 KiB of stack; run G2P in a short-lived static task whose
+// internal-SRAM stack is freed synchronously before allocating the internal-SRAM synthesis arena.
+constexpr size_t kG2pStackBytes = 56 * 1024;
+constexpr size_t kG2pFallbackStackBytes = 48 * 1024;
 
 bool g_espeak_ready = false;
 
@@ -389,6 +419,8 @@ esp_err_t run_g2p(const char* text, std::vector<int32_t>& ids, UBaseType_t& out_
   return job.result;
 }
 
+#endif  // CONFIG_SANOTTS_G2P_NANO_LEX
+
 struct SynthJob {
   const char* text = nullptr;
   const std::vector<int32_t>* ids = nullptr;
@@ -449,14 +481,17 @@ void synth_worker(void* arg) {
     }
   }
   bool arena_internal = (arena != nullptr);
+#if CONFIG_SPIRAM
   if (!arena) {
     ESP_LOGW(TAG, "Internal SRAM arena unavailable (free=%u B, largest=%u B); using PSRAM",
              static_cast<unsigned>(free_int), static_cast<unsigned>(largest_int));
     arena_size = kFallbackPsramArenaBytes;
     arena = heap_caps_aligned_alloc(16, arena_size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   }
+#endif
   if (!arena) {
-    ESP_LOGE(TAG, "Failed to allocate sanoTTS arena");
+    ESP_LOGE(TAG, "Failed to allocate sanoTTS arena (free=%u B, largest=%u B)",
+             static_cast<unsigned>(free_int), static_cast<unsigned>(largest_int));
     job->result = ESP_ERR_NO_MEM;
     xSemaphoreGive(job->done_sem);
     vTaskDelete(nullptr);
@@ -481,6 +516,7 @@ void synth_worker(void* arg) {
                                &bridge, &stats);
 
   // ERR_OOM happens strictly before the first PCM callback, so retrying in PSRAM is seamless.
+#if CONFIG_SPIRAM
   if (rc == kSntErrOom && arena_internal) {
     ESP_LOGW(TAG, "Internal SRAM arena (%u B) OOM for %u tokens; retrying in PSRAM",
              static_cast<unsigned>(arena_size), static_cast<unsigned>(ids.size()));
@@ -499,6 +535,7 @@ void synth_worker(void* arg) {
       rc = -1;
     }
   }
+#endif
 
   snt_port_esp32s3_stop_worker();
   heap_caps_free(arena);

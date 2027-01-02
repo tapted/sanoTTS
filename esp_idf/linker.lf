@@ -1,0 +1,10 @@
+# Keep only sanoTTS's PIE SIMD activation scratchpad (g_scr, ~8 KiB) and
+# dual-core worker handles (snt_port_esp32s3, 26 B) in internal SRAM.
+# Scalar working buffers (~75 KiB in snt_nano.c and ~18.6 KiB in nano_lex_g2p.c)
+# live in PSRAM when CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y.
+[mapping:sanotts_extram]
+archive: libsanotts.a
+entries:
+    * (extram_bss)
+    snt_nano:g_scr (default)
+    snt_port_esp32s3 (default)

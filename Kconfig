@@ -1,0 +1,33 @@
+menu "sanoTTS"
+
+choice SANOTTS_G2P_BACKEND
+    prompt "Grapheme-to-phoneme (G2P) backend"
+    default SANOTTS_G2P_ESPEAK
+    help
+        Select how English text is converted to en_us_e12nano phoneme IDs on-chip.
+
+        - eSpeak NG: ~223 KiB app flash + 512 KiB 'espeak' SPIFFS partition,
+          56 KiB temporary internal-SRAM stack during G2P, 6.09% token error rate
+          vs misaki, GPL-3.0-or-later.
+        - nano_lex_g2p: 1.50 MiB (gold) or 3.05 MiB (gold+silver) app flash,
+          no SPIFFS partition, 1.3 KiB stack, 18.6 KiB .bss (PSRAM-offloadable),
+          1.47% token error rate vs misaki (4.1x better), Apache-2.0 (no GPL).
+
+config SANOTTS_G2P_ESPEAK
+    bool "eSpeak NG (512 KiB SPIFFS partition, GPL-3.0)"
+
+config SANOTTS_G2P_NANO_LEX
+    bool "nano_lex_g2p (in-flash misaki dictionary, Apache-2.0, no SPIFFS)"
+endchoice
+
+config SANOTTS_NANO_LEX_WITH_SILVER
+    bool "Include us_silver dictionary (+1.55 MiB flash for rare/literary words)"
+    depends on SANOTTS_G2P_NANO_LEX
+    default n
+    help
+        us_gold alone (1.50 MiB flash) is 100% identical to gold+silver on
+        typical assistant/clock announcements and differs by only 0.37% token
+        error rate on literary text. Enable only if you have >3 MiB of app
+        partition headroom and read literary/unusual vocabulary.
+
+endmenu
